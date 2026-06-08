@@ -1,0 +1,34 @@
+{
+  "name": "DestinationCSVDataset",
+  "type": "Microsoft.DataFactory/factories/datasets",
+  "properties": {
+    "description": "Destination dataset pointing to processed output location in Blob Storage (output container)",
+    "linkedServiceName": {
+      "referenceName": "AzureBlobStorageLinkedService",
+      "type": "LinkedServiceReference"
+    },
+    "type": "DelimitedText",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobStorageLocation",
+        "container": "salesdata",
+        "folderPath": "output",
+        "fileName": {
+          "value": "@concat('processed_sales_', formatDateTime(utcNow(), 'yyyyMMdd_HHmmss'), '.csv')",
+          "type": "Expression"
+        }
+      },
+      "columnDelimiter": ",",
+      "rowDelimiter": "\n",
+      "escapeChar": "\\",
+      "firstRowAsHeader": true,
+      "quoteChar": "\""
+    },
+    "schema": [],
+    "annotations": [
+      "Destination",
+      "CSV",
+      "ProcessedData"
+    ]
+  }
+}

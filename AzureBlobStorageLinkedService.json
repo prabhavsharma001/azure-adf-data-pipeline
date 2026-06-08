@@ -1,0 +1,171 @@
+{
+  "name": "SalesDataCopyPipeline",
+  "type": "Microsoft.DataFactory/factories/pipelines",
+  "properties": {
+    "description": "Complete pipeline: Get Metadata → Validation Check → Copy CSV from input to output container with timestamp",
+    "activities": [
+      {
+        "name": "GetMetadata_SalesCSV",
+        "description": "Retrieve metadata of the source CSV file to validate existence and get file properties",
+        "type": "GetMetadata",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "dataset": {
+            "referenceName": "SourceCSVDataset",
+            "type": "DatasetReference"
+          },
+          "fieldList": [
+            "exists",
+            "itemName",
+            "itemType",
+            "size",
+            "lastModified",
+            "childItems",
+            "contentMD5",
+            "structure",
+            "columnCount",
+            "rowCount"
+          ],
+          "storeSettings": {
+            "type": "AzureBlobStorageReadSettings",
+            "recursive": true,
+            "enablePartitionDiscovery": false
+          },
+          "formatSettings": {
+            "type": "DelimitedTextReadSettings"
+          }
+        }
+      },
+      {
+        "name": "IfFileExists_Condition",
+        "description": "Check if the source file exists before attempting copy",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "GetMetadata_SalesCSV",
+            "dependencyConditions": ["Succeeded"]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@activity('GetMetadata_SalesCSV').output.exists",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "CopyData_SalesCSV",
+              "description": "Copy sales_data.csv from input container to output container with processed timestamp prefix",
+              "type": "Copy",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "source": {
+                  "type": "DelimitedTextSource",
+                  "storeSettings": {
+                    "type": "AzureBlobStorageReadSettings",
+                    "recursive": false,
+                    "enablePartitionDiscovery": false
+                  },
+                  "formatSettings": {
+                    "type": "DelimitedTextReadSettings"
+                  }
+                },
+                "sink": {
+                  "type": "DelimitedTextSink",
+                  "storeSettings": {
+                    "type": "AzureBlobStorageWriteSettings"
+                  },
+                  "formatSettings": {
+                    "type": "DelimitedTextWriteSettings",
+                    "quoteAllText": false,
+                    "fileExtension": ".csv"
+                  }
+                },
+                "enableStaging": false,
+                "translator": {
+                  "type": "TabularTranslator",
+                  "typeConversion": true,
+                  "typeConversionSettings": {
+                    "allowDataTruncation": true,
+                    "treatBooleanAsNumber": false
+                  }
+                }
+              },
+              "inputs": [
+                {
+                  "referenceName": "SourceCSVDataset",
+                  "type": "DatasetReference"
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "DestinationCSVDataset",
+                  "type": "DatasetReference"
+                }
+              ]
+            },
+            {
+              "name": "SetVariable_RowCount",
+              "description": "Store the row count from metadata for logging",
+              "type": "SetVariable",
+              "dependsOn": [
+                {
+                  "activity": "CopyData_SalesCSV",
+                  "dependencyConditions": ["Succeeded"]
+                }
+              ],
+              "typeProperties": {
+                "variableName": "RowsCopied",
+                "value": {
+                  "value": "@string(activity('CopyData_SalesCSV').output.rowsCopied)",
+                  "type": "Expression"
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": [
+            {
+              "name": "Fail_FileNotFound",
+              "description": "Fail the pipeline if source file does not exist",
+              "type": "Fail",
+              "dependsOn": [],
+              "typeProperties": {
+                "message": {
+                  "value": "@concat('Source file sales_data.csv not found in container. Pipeline aborted at: ', utcNow())",
+                  "type": "Expression"
+                },
+                "errorCode": "FILE_NOT_FOUND"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "variables": {
+      "RowsCopied": {
+        "type": "String",
+        "defaultValue": "0"
+      }
+    },
+    "annotations": [
+      "SalesPipeline",
+      "CopyActivity",
+      "BlobStorage"
+    ],
+    "concurrency": 1,
+    "parameters": {}
+  }
+}
